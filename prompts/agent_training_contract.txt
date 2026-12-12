@@ -1,0 +1,104 @@
+# Training interface
+Return one complete solution.py with prepare_data(context) and build_pipeline(context).
+Keep helper classes and functions in that file. context contains seed, device,
+input_dir, work_dir, train_records, sample_ids, assets, hardware and runtime_options;
+The host calls prepared = prepare_data(context) once, then
+build_pipeline(dict(context, native_data=prepared)). Inside build_pipeline, read
+prepared = context['native_data']; native_data is a dictionary field, not a second
+function argument. Reuse this prepared object; do not call prepare_data again.
+Records contain image_id, input_files, target_files and metadata. Paths are relative
+to input_dir. Use these manifests as the authoritative data interface.
+build_pipeline(context) must return one Python dict, not a tuple, list, or pipeline
+instance. Its keys include 'training_plan', 'train', 'predict_cases', and either
+'model' with state_dict/load_state_dict support or both 'save_state' and 'load_state'.
+The function entries are callable objects, not their return values. For example,
+after defining the plan and functions inside build_pipeline, return:
+    return {'training_plan': training_plan, 'train': train,
+            'predict_cases': predict_cases,
+            'save_state': save_state, 'load_state': load_state}
+This specifies the interface only; choose the model and training method yourself.
+The host checks the return value of build_pipeline(context). Defining a separate
+module-level variable named recipe does not satisfy this return-value contract.
+The call signatures are train(runtime), predict_cases(rows, output_dir),
+save_state(path), and load_state(path). Save/load operate
+on one supplied file and preserve the complete fitted state used for prediction.
+Optional make_train_loader(prepared, sample_ids) and train_step(batch) helpers allow
+a short training-only smoke; they are not required.
+If provided, the loader yields {'sample_ids': actual_case_ids, 'batch': your_batch}.
+
+# Training ownership
+The host calls train(runtime) once. You write the complete training loop and own
+DataLoader/Dataset lifetime, caching, patch sampling, augmentation, optimizer,
+gradient accumulation and scheduler updates. The host never advances your scheduler
+or iterates your loader. Use the same fitted model for training and prediction.
+Seed initialization once for reproducibility. Keep stochastic sampling and augmentation
+streams advancing. Reusing a loader is fine; rebuilding it when the selected pool
+changes is also fine, but do not reset each round to the identical RNG state.
+Cache deterministic preprocessing independently of the currently selected cases.
+
+# Case curriculum
+L explores candidates on the shared frozen coreset curriculum. For one-based round
+epoch, call ids = runtime.epoch_ids(epoch) before training that round. Only these
+cases may supply training samples in that round. The first ceil(max_epochs/6)
+rounds use representative subsets; later rounds use diverse subsets. The host
+supplies these lists; do not choose another coreset or accumulate older subsets.
+Repeated patches/slices and incomplete last batches are allowed. Organize their
+sampling for the task; one case need not equal one optimizer step.
+F starts fresh on all eligible training cases. runtime.epoch_ids(epoch) returns
+that full pool every round. You may reuse its loader and cache across rounds.
+F is budget-limited and may continue beyond L's max_epochs. Adapt scheduler
+progress to the available training time without changing architecture, loss,
+preprocessing, batch size or declared initialization between L and F.
+
+# Runtime services
+runtime.plan: the checked training_plan dictionary.
+runtime.fidelity: 'L' or 'F'.
+runtime.deadline: absolute time.monotonic() cutoff for this evaluation.
+runtime.training_deadline: cutoff allowing validation and evaluation wrap-up.
+runtime.remaining_seconds(): time left before runtime.deadline.
+runtime.should_stop(): true at the training cutoff, L epoch cap, or configured validation stop.
+runtime.epoch_ids(epoch): begin the next one-based training round and obtain its IDs.
+runtime.record_epoch(sample_ids, steps, loss=None): after training, report actual
+case IDs used (including repeated patches), the number of training updates and an
+optional finite mean loss. Record a partially completed final round if it has updates.
+Do not report unused cases as observed. This records exposure; it does not require
+one patch per case or inspect DataLoader internals.
+runtime.validate(): after record_epoch, predict and score the complete fixed
+validation cohort, save any strictly better checkpoint and return the score
+(higher is better). It restores training mode afterwards. Use this result for
+validation-driven schedulers; otherwise step your scheduler yourself.
+
+Check runtime.should_stop() before starting a round and between training batches.
+If no update occurred in a requested round, return rather than inventing a record.
+After recording a round, validate at your planned cadence; if ending and time permits,
+validate the final trained state. The host ensures a final validation when needed,
+then restores the best validated state and reuses its predictions. Do not modify
+weights after recording a round except within the next requested round.
+The controller separately reserves 180 seconds for terminal test prediction;
+do not subtract another test reserve inside train(runtime).
+
+# Plan and validation
+training_plan includes max_epochs, patience, min_delta, overfit_patience,
+checkpoint_rule='best_validation', validation_every_epochs (positive integer,
+or null for terminal-only L validation). Choose L's cap and cadence together,
+aiming for about 5-10 full validations when practical, not a mandatory count.
+L stops after three consecutive validations whose running-best gains are at most
+min_delta, after the first baseline. runtime.should_stop() communicates that stop.
+F uses periodic validation and the available time. Its configured stopping policy
+uses the checked plan's patience, min_delta and overfit_patience; there is no
+additional fixed three-event F rule. runtime.should_stop() communicates the stop.
+There is no separate final-training planning call. Keep its best checkpoint.
+The host does not impose a per-epoch validation schedule or compare batch fingerprints.
+
+# Prediction and isolation
+predict_cases(rows, output_dir) receives input-only records, uses eval/no_grad and
+exports output_dir/submission.csv plus referenced files in the official format,
+returning that CSV path. The host supplies the frozen validation metric and split;
+never substitute your own scoring function or tune on test results. Independent
+scoring reuses saved validation predictions. Test inputs are staged only for the
+terminal prediction of the selected candidate. Do not access other runs or test labels.
+The entry smoke prepares two TRAINING cases. Optional helpers may exercise one
+update; otherwise actual fitting occurs in formal evaluation. No full-image smoke
+prediction or additional loader inspection is required. Do not reuse smoke weights.
+Read method guidance as needed. Use the public assets mechanism for weights and
+follow the official task's resource restrictions.

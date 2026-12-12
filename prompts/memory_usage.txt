@@ -1,0 +1,10 @@
+# Memory
+- DEBUG: a failed execution was repaired and completed a valid evaluation in the same L/F stage. It does not require a score gain.
+- IMPROVE: a method change improved validation over its comparable parent in the same stage.
+- For DEBUG, prefer lessons matching the error and model. For IMPROVE or a new Draft, prefer method lessons; reuse relevant repair lessons too.
+- Treat lessons as observations. Keep uncertain causes uncertain. Preserve the task and validation protocol.
+
+# Memory References
+In that same JSON object, include memory_usage, including diagnosis-only responses:
+[{"memory_id": "M0001", "application": "the specific change or decision using this lesson"}]
+When lessons are supplied, use and cite at least one supplied memory_id. Otherwise omit memory_usage or return []. Do not invent IDs.

@@ -1,0 +1,13 @@
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/
+*.tar.gz
+
+.metrics/
+.venv/
+
+# Local development checks and agent instructions
+/tests/
+/AGENTS.md

@@ -1,0 +1,29 @@
+# Task
+Implement a task-level training-data selector using the supplied task, training-only EDA, available resources and time budget. Explain which properties matter for this task and how your representation and selection methods capture them.
+
+# Requirements
+- Choose your own features and selection algorithms. You may use a permitted pretrained encoder, task-relevant statistics, training labels, or a combination. 
+- Representative subsets should cover the main training distribution with limited redundancy. Diverse subsets should explore distinct and less-covered valid patterns. Explain how you distinguish useful variation from corrupt inputs or irrelevant outliers. EDA observations can be sampled; run your selection code against the supplied full training manifest.
+- Prepare reusable features once. Keep selection independent of downstream model parameters and validation results. All candidate models share the frozen subset banks. No fitting a downstream model, API calls, uncontrolled downloads or environment installation inside selector.py.
+- Only staged training inputs and targets are available. Do not read validation/test data, other runs, or paths outside the workspace. Respect the absolute deadline and report limitations honestly. Avoid pairwise computations that exceed the available memory or time.
+
+
+# Cross-round selection
+Design the entire declared subset bank, not just one good subset. Distinguish within-subset diversity from between-round exploration. Randomizing only the first point of deterministic farthest-point sampling is usually insufficient. A valid design may combine proportional strata or representative clusters with seeded balanced rotations, or sample without replacement using bounded diversity weights with a broad probability floor. Choose the design from task evidence rather than copying a fixed implementation.
+
+During prepare_selection, simulate the bank using the same deterministic procedure used by select_cases. Measure set membership, not list order. For the diversity bank, aim for at least 95% valid-pool union coverage by round 16 and 99% by round 32 (or the maximum feasible coverage at smaller bank sizes). Aim for mean adjacent overlap no greater than 25% at a 20% per-round sampling fraction, and report all-pairs overlap so alternating two fixed subsets cannot pass. Monitor selection-frequency imbalance and avoid persistent starvation. These are diagnostic targets, not proof of useful feature diversity; do not satisfy them merely by permuting a fixed subset or replacing task-relevant selection with unstructured randomness. Keep representative subsets aligned with the main distribution; rotation must preserve this property.
+
+The interface is stateless: derive a shared deterministic bank or rotation plan during preparation, persist it under work_dir, and use round_index to choose a row without changing any files. context.requests provides the actual per-stage count, seed, and round_index requests. Host request seeds differ independently at each round. If a bank is precomputed, select row round_index directly (modulo bank length only when cycling); do not add the per-call seed to the row index or reshuffle the bank at call time, because this destroys a balanced schedule. Use context.seed for the shared plan and the recorded request seeds for randomness within the corresponding rows. Build each row for its actual requested count; do not silently build an H-sized bank and truncate it to L. Compute diagnostics by replaying the exact context.requests through the same select_cases logic, including round indexing and seeds, rather than measuring an unused internal row order. Handle pool sizes without duplicates, and evaluate each stage separately. Report achieved diagnostics and any unattainable targets honestly.
+
+# Runtime interface
+Return one complete selector.py exporting:
+    prepare_selection(context) -> JSON-serializable state
+    select_cases(state, stage, count, seed, round_index) -> list[str]
+
+context contains train_records, sample_ids, input_dir, work_dir, assets, seed, device, hardware and deadline. Records contain image_id, unit_id, input_files, target_files and metadata; paths are relative to input_dir. assets maps requested asset names to local paths. Save reusable numeric arrays or other required files under work_dir and return their relative paths in state. Load these in select_cases; release encoder GPU memory after preparation. Do not modify state or cached files during selection.
+
+stage is representative or diversity. Return exactly count unique supplied training IDs. Use seed and round_index for reproducible variation. Request seeds may exceed 32 bits; use numpy.random.default_rng(seed) or explicitly normalize for APIs that require a 32-bit seed. The host materializes the declared number of subsets per stage and fidelity, checks repeatability and freezes the result. A finite bank cycles after exhaustion; report repeated subsets and coverage rather than claiming every round is new. L uses ceil(0.20*N) cases per epoch; H sizes are compatibility metadata. The host uses representative subsets for the first ceil(max_epochs/6) epochs and diverse subsets afterwards. F uses the full training pool. You implement selection; the host owns this schedule and the training loop.
+
+# Response
+Return JSON: {"rationale":"representation, selection methods, resource costs and limitations", "files":{"selector.py":"complete Python source"}}.
+To obtain resources before implementation, return only {"request_assets":[...]} instead. Allowed requests use {"name":"identifier","provider":"huggingface","repo_id":"...","filename":"...","revision":"..."} or {"name":"identifier","provider":"https","url":"https://...","sha256":"optional expected hash"}. The host pins and stages downloaded files. Request each file needed by the chosen encoder; do not assume unlisted files exist.

@@ -1,0 +1,11 @@
+# Task
+Read the supplied parent program and execution failure. Identify the likely root
+cause, explain the repair briefly and return the entire repaired solution.py in
+this same response. Diagnosis and repair are one step.
+
+# Constraints
+Preserve the intended method where possible and all fixed data/metric constraints.
+Repair the production code, including numerical and interface errors. Do not hide
+failed optimizer updates or substitute trivial predictions to pass checks.
+Do not return a separate bug-analysis request or generated test script. The host
+will execute the repaired complete program and report its actual outcome.

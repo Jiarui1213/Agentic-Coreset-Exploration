@@ -1,0 +1,59 @@
+# Task
+Read the task and files below. Write setup.py and validation.py for case discovery and metric verification. Do not train. A separate validation selection agent audits and finalizes your provisional development split before training.
+
+# Data
+- Raw files are under input/ and read-only. Do not copy, resize or change them, or add datasets.
+- Discover all cases from the files. Actual files take priority over example counts in the description.
+- Create train/validation records from the public train/ data with seed 42, shuffling independent units first. Target 80% training / 20% validation by independent-unit count, allowing integer rounding. Keep verified groups intact; then stratify by meaningful classes, organs or sources when feasible. Do not invent strata or combine so many fields that strata become too small. Include each development case once. Keep public test/ reserved for terminal prediction.
+- Priority: independent-unit isolation, then feasible stratification, then the target ratio. Explain exceptions caused by scarce groups or rare classes. Stratification is optional: when reliable attributes or sufficient groups are unavailable, use a seed-42 random split of whole groups and explain why. Never treat a failed label read as a zero label or claim an unused stratification attribute. The validation selection agent freezes the accepted split; never choose a split using model scores.
+- Keep verified patient/group IDs in one split. If these IDs are unavailable, say so; filenames alone do not prove patient identity.
+- Inputs must be available at inference. Put labels only in target_files, never in input_files or metadata. Test targets must be empty.
+- For shared label tables or COCO annotation JSON documents, keep the original file in target_files and join only the requested case IDs. A training annotation JSON may be referenced by multiple development records.
+
+# setup.py
+Run as a script. Write ./setup.json with:
+independent_unit, rationale, metric_name, metric_rationale, train, validation, test.
+The first four fields are strings. Each split is a list of records:
+{
+  "image_id": "exact submission case ID",
+  "unit_id": "independent unit ID",
+  "input_files": ["relative input path"],
+  "target_files": ["relative label path"],
+  "feature_image": "one original image from input_files",
+  "metadata": {}
+}
+All record paths are relative to input/. Use target_files=[] for test cases.
+
+Also write split_policy with these fields:
+- seed: 42.
+- grouping_evidence: source of verified patient/group IDs; if unavailable, explicitly state that unit_id uses case IDs and patient independence is unknown.
+- stratification: {"basis": "fields used, or none", "reason": "evidence and feasibility; explain unavailable or infeasible stratification", "counts": {"train": {"stratum": count}, "validation": {"stratum": count}}}. Counts are mutually exclusive CASE counts computed from the final records; include every case once. Use counts=null when stratification is not applicable. Read target labels from target_files; do not copy them into record metadata.
+- exception_reason: explanation when grouping/stratification prevent the default 80:20 split; otherwise "". Report the reason, not a fabricated claim of exact balance.
+The host derives actual case/unit counts and ratios. It checks declared counts for consistency, but cannot certify patient identity or label semantics from these declarations alone.
+
+# validation.py
+Use installed libraries and input files. Define these functions:
+
+score(csv_path, records, input_dir)
+- Use task-published metric formulas without extra clipping or changes. Choose a task-aligned, finite, higher-is-better score.
+- Return {"score": number, "metrics": dict, "evaluated_ids": list}.
+- Return standard JSON-compatible values throughout, including probe diagnostics. The score must be finite. If an auxiliary metric is mathematically unbounded (for example PSNR for identical images), report null with an explanation instead of NaN/Infinity; preserve the published formula when computing the main score.
+- Match predictions to targets by case identity and score each requested case once. Preserve CSV identifiers when reading them (use dtype for ID columns). If the official submission parser treats digit-only IDs as integers, canonicalize records, prediction IDs and label IDs consistently: 0003 and 3 may denote the same published numeric case. Never use a different normalization for each source. Return evaluated_ids using the original requested record strings. Reject any canonical-ID collision.
+- Raise ValueError for missing, duplicate or unmatched cases.
+- Record paths are relative to input_dir. Prediction paths in the CSV are relative to the CSV's directory.
+
+fixture(output_dir)
+- Test the metric on a small deterministic example with a known result. Include ties, imperfect predictions and relevant empty/rare cases. Perfect predictions alone cannot verify a ranking metric. Use the exact published library convention (for example Kendall tau-b, not concordant-pair normalization).
+- Return {"actual": computed_score, "expected": independently_calculated_score}.
+- Calculate expected by hand or separate reference code. Do not reuse score or its metric helpers.
+
+probe(records, input_dir, output_dir)
+- Export diagnostic predictions for exactly the supplied records, using their public data and targets. Return the CSV path.
+- Put the CSV and prediction files inside output_dir. Follow the official submission format. Choose predictions with a finite score.
+
+The host runs the fixture and real-data probe, tests missing-case rejection, then checks published reference fixtures where supported. The separate validation selection agent audits and freezes the final split; the verified scorer is shared unchanged across candidates. Do not inspect other runs. Missing optional grader files must not be required by your scorer.
+
+# Response
+Return one JSON object, without Markdown fences:
+{"rationale": "brief task, split and metric explanation", "files": {"setup.py": "Python source", "validation.py": "Python source"}}
+Write code and explanations in English.

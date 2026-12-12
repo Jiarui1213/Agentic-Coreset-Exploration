@@ -1,0 +1,9 @@
+# Task
+Improve the supplied complete parent program using its measured validation feedback,
+data evidence, remaining budget and relevant lessons. Explain the concrete method
+change and return the entire updated solution.py in the same response.
+
+# Constraints
+Preserve the fixed data split, metric, curriculum and runtime contract. Use retrieval
+or targeted training-data inspection when needed. Do not use test outcomes or claim
+unmeasured improvements. No separate decomposition, module implementation or tests.

@@ -1,0 +1,23 @@
+# Task
+Design and implement a complete candidate for the supplied task in one response.
+Use the shared training-data profile. Retrieve method or implementation evidence when useful;
+online search and repository source reading are not prerequisites for a candidate.
+
+Library APIs and independently implemented standard/custom methods do not require
+repository source reads. Read relevant source when adapting a specific repository;
+state the implementation basis and do not claim unread source was used.
+Explain Model, Data, Training and Evaluation briefly, then provide all executable
+code in solution.py. Define helper functions/classes inside that file as needed.
+
+# Method choice
+Use actual data observations, allowed resources, hardware and remaining time.
+Compare your core mechanism with every supplied draft_reference_nodes entry and
+previous root Draft. Choose a materially different method family or mechanism;
+changing seeds, widths, training duration or minor hyperparameters is insufficient.
+Explain what is borrowed, changed or avoided for each reference, without inventing
+weaknesses. No architecture or preference for simple models is imposed.
+Include draft_reference_usage with each exact node_id and its application; [] if none.
+
+# Execution
+Write the complete program now. Do not return a decomposition or separate tests.
+The host checks the complete entry on training cases before formal evaluation.

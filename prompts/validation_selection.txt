@@ -1,0 +1,44 @@
+# Task
+Write validation_split.py to select one fixed development validation set before training. Use one general procedure for every task: preserve independent groups, stratify when reliable and feasible, otherwise use a seeded random split of whole groups. Do not train a model or inspect test data, other runs, model scores or test results.
+
+# Procedure
+1. Establish groups from documented patient, examination, acquisition or source-image identifiers. Keep all related modalities, slices, crops and image versions together. Preserve the existing unit_id groups and supplied exact-duplicate and high-similarity links. Merge linked groups transitively. Similar-image groups are source proxies, not verified patients; report unknown patient identity. If no stronger evidence exists, keep the declared case/image units.
+2. Prefer a supplied official development validation partition only when its provenance and group isolation are verified. The current interface supplies only public development cases; test is never a validation pool. Otherwise target about 20% of independent groups, with seed 42. Let N be the total number of merged independent groups: select floor(N/5) or ceil(N/5) validation groups. Allocate this global quota across strata; reconcile per-stratum rounding so their total matches the global quota. Any other count requires an explicit, accurate exception_reason, even a one-group difference. Group isolation takes priority over stratification and the exact ratio.
+3. Use simple balancing attributes that can be reliably read from actual development labels, metadata or input measurements. Choose attributes from the data, not a task-name lookup. Use comparable units for quantitative measurements. Consider training support as well as validation coverage; do not move nearly all examples of a rare category to validation just to cover it. Partial coverage is acceptable. Do not require every joint category combination to be balanced.
+4. If an optional attribute is absent, cannot be parsed or joined reliably, is constant, or cannot be balanced with the available groups, record the reason and omit it. Continue with other usable attributes. If none remain, shuffle a sorted list of whole group IDs with seed 42 and select the holdout. This is a valid outcome, not a reason to fail or repeatedly redesign the split. Never break a group to obtain balance. Fail only when a valid nonempty isolated holdout with at least four training cases is impossible.
+5. Distinguish a successfully measured zero from a missing or unreadable value. Do not replace a failed label read with zero or claim stratification on an attribute that was not used. Join shared annotation files to exact case IDs; normalize numeric IDs consistently when appropriate. Keep all annotations of a whole image together. Explain the fallback plainly in stratification_reason and limitations; no extra attribute-report schema is required.
+6. Keep every development case, including hard and rare cases. Report unavailable metadata and limitations of duplicate detection. Freeze the accepted split for all candidates; never change it to improve model scores.
+
+# Interface
+Define build_split(context). context is a plain Python dict loaded from JSON; use context["records"], context["profile"]["headers"] and record["image_id"], never context.records or attribute access. The host calls it twice with seed 42 and fresh scratch directories, and requires identical results.
+The runtime context contains:
+- records: ALL development records sorted by image_id, without the former train/validation assignment. Each record has image_id, unit_id, input_files, target_files, feature_image and metadata.
+- input_dir: "input"; all file paths are relative to this directory. Only development files are staged, never test images or labels.
+- available_target_files: the complete sorted list of unique paths from records[*].target_files. Read these files or the per-record paths for optional stratification.
+- seed: 42; work_dir: an empty per-call scratch directory.
+- profile.headers: the complete list of {image_id, path, header} entries. Build a lookup by image_id; header.shape describes image dimensions. There is no header_examples field.
+- profile.exact_duplicate_groups and profile.similar_pairs: required grouping links; similar pairs are [id1,id2,NCC].
+- profile.target_tables: optional host summaries of scalar-table joins. An empty list or target_table_warning does not mean labels are zero; use another reliable attribute or fall back.
+- profile also contains audit methods and limitations.
+- prior_grouping_evidence: discovery-stage declarations, not proof of identity.
+The prompt's input_audit, example_records and available_target_files are previews and may be truncated. Read the complete runtime context rather than embedding preview ID lists. Read targets only for split planning; never copy labels into record metadata.
+
+Return a JSON-compatible object:
+{
+  "groups": {"each_image_id": "independent_group_id"},
+  "validation_ids": ["selected_image_id"],
+  "strata": {"each_image_id": "one_nonempty_audit_stratum"},
+  "independent_unit": "group meaning and evidence limits",
+  "grouping_evidence": "actual identifiers or source links used; what remains unknown",
+  "stratification_basis": "attributes actually used, or none",
+  "stratification_reason": "method; any partial coverage or reason for seeded group-random fallback",
+  "exception_reason": "reason for deviating from 80:20 by groups; otherwise empty string",
+  "limitations": ["unresolved issue or omitted attribute"],
+  "diagnostics": {"useful measured counts, if available": "values"}
+}
+If stratification is not used, set every stratum to "all" and stratification_basis to "none". Return an empty diagnostics object if no further counts are useful. Every development ID must occur exactly once in groups and strata; validation_ids must be unique and nonempty, leaving at least four training cases. Every declared group and supplied exact/similar link must remain together. No test records may be returned.
+
+# Response
+Return one JSON object without Markdown fences:
+{"rationale": "brief evidence-based design", "files": {"validation_split.py": "complete Python source"}}
+Use installed libraries, keep code concise and bound computation. No downloads, pretrained assets or network calls are needed. Write comments in English.
